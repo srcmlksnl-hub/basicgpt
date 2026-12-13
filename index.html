@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Basic GPT</title>
+<style>
+:root{--bg:#000;--panel:#151515;--panel2:#1f1f1f;--text:#f2f2f2;--muted:#8d8d8d;--accent:#5ee0c8;--danger:#ff5252;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;align-items:center;gap:14px;padding:14px 16px;flex-wrap:wrap}
+h1{font-size:1.5rem;font-weight:800;letter-spacing:-.02em}
+.link{color:var(--accent);font-weight:600;padding:6px 4px}
+.spacer{flex:1}
+#wake{font-size:.8rem;color:var(--muted);border:1px solid #333;border-radius:99px;padding:4px 10px;white-space:nowrap}
+#wake.on{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+#menuBtn{width:40px;height:40px;display:grid;place-content:center;gap:6px}
+#menuBtn i{display:block;width:26px;height:3px;background:var(--accent);border-radius:2px}
+#chat{flex:1;overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:12px}
+.title{color:var(--accent);font-weight:700;font-size:1.1rem}
+.msg{background:var(--panel);border-radius:18px;padding:14px 18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg b{font-weight:700}
+.msg.err{color:#ffb3b3}
+.empty{color:var(--muted);margin:auto;text-align:center;max-width:28ch}
+footer{display:flex;align-items:flex-end;gap:10px;padding:12px 16px 16px}
+textarea{flex:1;min-height:56px;max-height:160px;resize:none;background:transparent;color:var(--text);border:2px solid var(--text);border-radius:6px;padding:14px;font:inherit}
+#mic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:1.4rem}
+#mic.rec{background:var(--danger)}
+#send{background:var(--accent);color:#04251f;font-weight:800;border-radius:99px;padding:0 28px;height:56px}
+#send:disabled{opacity:.5}
+#drawer{position:fixed;inset:0 auto 0 0;width:min(86vw,360px);background:#000;border-right:1px solid #222;transform:translateX(-102%);transition:transform .2s;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 0 env(safe-area-inset-bottom);z-index:5}
+#drawer.open{transform:none}
+#scrim{position:fixed;inset:0;background:#0009;opacity:0;pointer-events:none;transition:opacity .2s;z-index:4}
+#scrim.open{opacity:1;pointer-events:auto}
+#drawer h2{padding:0 20px 14px;font-size:1.6rem;font-weight:800}
+#newChat{margin:0 16px 16px;background:var(--accent);color:#04251f;font-weight:700;border-radius:99px;padding:14px}
+#drawer h3{padding:0 20px 8px;font-size:1rem}
+#list{flex:1;overflow-y:auto}
+.item{display:flex;align-items:center}
+.item button.open{flex:1;text-align:left;padding:14px 20px;display:flex;gap:10px;align-items:center;min-width:0}
+.item .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--text);flex:none}
+.item.cur .dot{background:var(--accent);border-color:var(--accent)}
+.item.cur .t{color:var(--accent);font-weight:600}
+.del{color:var(--danger);padding:14px 20px;font-size:1.2rem}
+#closeMenu{color:var(--accent);font-weight:700;padding:16px;border-top:1px solid #333}
+dialog{background:var(--panel);color:var(--text);border:0;border-radius:28px;padding:24px;width:min(92vw,420px);margin:auto}
+dialog::backdrop{background:#000a}
+dialog h2{font-size:1.5rem;margin-bottom:12px}
+.opt{display:block;width:100%;text-align:left;padding:14px 8px;font-weight:600}
+.opt.sel::before{content:"✓ "}
+.opt small{display:block;color:var(--muted);font-weight:400}
+label{display:block;margin:12px 0 4px;color:var(--muted);font-size:.9rem}
+input[type=text],input[type=password]{width:100%;background:#0c0c0c;color:var(--text);border:1px solid #333;border-radius:10px;padding:12px;font:inherit}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:12px}
+.hint{color:var(--muted);font-size:.85rem;margin-top:10px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <button id="menuBtn" aria-label="Menü"><i></i><i></i><i></i></button>
+  <h1>BASIC GPT</h1>
+  <button class="link" id="provBtn">Groq ▾</button>
+  <button class="link" id="appsBtn">Uygulamalar</button>
+  <span class="spacer"></span>
+  <button id="wake" aria-pressed="false">Hey Basic: Kapalı</button>
+  <button class="link" id="setBtn" aria-label="Ayarlar">Ayarlar</button>
+</header>
+<main id="chat" aria-live="polite"></main>
+<footer>
+  <textarea id="input" placeholder="Bir şey yaz..." rows="1"></textarea>
+  <button id="mic" aria-label="Sesle yaz">🎤</button>
+  <button id="send">Gönder</button>
+</footer>
+
+<div id="scrim"></div>
+<aside id="drawer" aria-label="Sohbet geçmişi">
+  <h2>BASIC GPT</h2>
+  <button id="newChat">+ Yeni sohbet</button>
+  <h3>Sohbet geçmişi</h3>
+  <div id="list"></div>
+  <button id="closeMenu">Menüyü kapat</button>
+</aside>
+
+<dialog id="provDlg"><h2>Yapay zekâ seç</h2><div id="provOpts"></div>
+  <div class="row"><span></span><button class="link" data-close>Kapat</button></div></dialog>
+
+<dialog id="appsDlg"><h2>Uygulamalar</h2><div id="appOpts"></div>
+  <div class="row"><span></span><button class="link" data-close>Kapat</button></div></dialog>
+
+<dialog id="setDlg"><h2>Ayarlar</h2>
+  <label for="kGemini">Gemini API anahtarı</label><input id="kGemini" type="password" autocomplete="off">
+  <label for="mGemini">Gemini modeli</label><input id="mGemini" type="text">
+  <label for="kGroq">Groq API anahtarı</label><input id="kGroq" type="password" autocomplete="off">
+  <label for="mGroq">Groq modeli</label><input id="mGroq" type="text">
+  <p class="hint">Anahtarlar yalnızca bu cihazın tarayıcı depolamasında tutulur, kodun içinde yer almaz.</p>
+  <div class="row"><button class="link" id="clearAll" style="color:var(--danger)">Tüm sohbetleri sil</button><button class="link" id="saveSet">Kaydet</button></div></dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const PROVIDERS = {
+  gemini: {name: "Gemini", model: "gemini-2.5-flash", hint: "Google AI Studio anahtarı"},
+  groq:   {name: "Groq",   model: "llama-3.3-70b-versatile", hint: "Groq Console anahtarı"}
+};
+const APPS = [
+  {name: "Çevirmen", desc: "Türkçe ↔ İngilizce", system: "Sen bir çevirmensin. Türkçe metni İngilizceye, diğer dilleri Türkçeye çevir. Sadece çeviriyi yaz."},
+  {name: "Özetleyici", desc: "Uzun metni kısaltır", system: "Verilen metni Türkçe, kısa ve maddeler halinde özetle."},
+  {name: "Kod yardımcısı", desc: "Hata bulur, kod yazar", system: "Sen deneyimli bir yazılımcısın. Kısa açıklama ve çalışan kod ver. Cevabı Türkçe yaz."},
+  {name: "Yazım denetimi", desc: "Metni düzeltir", system: "Verilen Türkçe metnin yazım ve dil bilgisi hatalarını düzelt. Önce düzeltilmiş metni, sonra değişiklikleri yaz."}
+];
+const DEFAULT_SYSTEM = "Sen Basic GPT adlı yardımcı bir asistansın. Kısa, net ve Türkçe cevap ver.";
+
+let S = load();
+function load(){
+  try { const d = JSON.parse(localStorage.getItem("basicgpt")); if (d) return d; } catch(e){}
+  return {chats: [], current: null, provider: "groq", keys: {}, models: {}, wake: false};
+}
+function save(){ try { localStorage.setItem("basicgpt", JSON.stringify(S)); } catch(e){} }
+const uid = () => Math.random().toString(36).slice(2, 10);
+const cur = () => S.chats.find(c => c.id === S.current);
+function newChat(system){
+  const c = {id: uid(), title: "Yeni sohbet", system: system || DEFAULT_SYSTEM, messages: []};
+  S.chats.unshift(c); S.current = c.id; save(); render(); return c;
+}
+
+function render(){
+  $("#provBtn").textContent = PROVIDERS[S.provider].name + " ▾";
+  const box = $("#chat"); box.textContent = "";
+  const c = cur();
+  if (!c || !c.messages.length){
+    const e = document.createElement("p"); e.className = "empty";
+    e.textContent = "Bir mesaj yaz ya da mikrofona dokunup konuş."; box.append(e);
+  } else {
+    const t = document.createElement("div"); t.className = "title"; t.textContent = c.title; box.append(t);
+    c.messages.forEach(m => {
+      const d = document.createElement("div"); d.className = "msg" + (m.err ? " err" : "");
+      const b = document.createElement("b");
+      b.textContent = m.role === "user" ? "Sen: " : "Basic GPT (" + PROVIDERS[m.provider || S.provider].name + "): ";
+      d.append(b, document.createTextNode(m.text)); box.append(d);
+    });
+  }
+  box.scrollTop = box.scrollHeight;
+  const list = $("#list"); list.textContent = "";
+  S.chats.forEach(ch => {
+    const row = document.createElement("div"); row.className = "item" + (ch.id === S.current ? " cur" : "");
+    const o = document.createElement("button"); o.className = "open";
+    const dot = document.createElement("span"); dot.className = "dot";
+    const tt = document.createElement("span"); tt.className = "t"; tt.textContent = ch.title;
+    o.append(dot, tt); o.onclick = () => { S.current = ch.id; save(); render(); closeMenu(); };
+    const x = document.createElement("button"); x.className = "del"; x.textContent = "✕"; x.setAttribute("aria-label", "Sohbeti sil");
+    x.onclick = () => { S.chats = S.chats.filter(z => z.id !== ch.id); if (S.current === ch.id) S.current = S.chats[0]?.id || null; save(); render(); };
+    row.append(o, x); list.append(row);
+  });
+  const w = $("#wake"); w.classList.toggle("on", S.wake); w.setAttribute("aria-pressed", S.wake);
+  w.textContent = "Hey Basic: " + (S.wake ? "Açık" : "Kapalı");
+}
+
+async function ask(provider, c){
+  const key = S.keys[provider];
+  if (!key) throw new Error(PROVIDERS[provider].name + " için API anahtarı yok. Ayarlar'dan ekle.");
+  const model = S.models[provider] || PROVIDERS[provider].model;
+  const msgs = c.messages.filter(m => !m.err);
+  if (provider === "groq"){
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", Authorization: "Bearer " + key},
+      body: JSON.stringify({model, messages: [{role: "system", content: c.system}, ...msgs.map(m => ({role: m.role, content: m.text}))]})
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || "Groq hatası " + r.status);
+    return j.choices[0].message.content.trim();
+  }
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "x-goog-api-key": key},
+    body: JSON.stringify({
+      systemInstruction: {parts: [{text: c.system}]},
+      contents: msgs.map(m => ({role: m.role === "user" ? "user" : "model", parts: [{text: m.text}]}))
+    })
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || "Gemini hatası " + r.status);
+  const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+  if (!t) throw new Error("Gemini boş cevap döndürdü.");
+  return t;
+}
+
+let busy = false;
+async function send(text){
+  text = (text ?? $("#input").value).trim();
+  if (!text || busy) return;
+  const c = cur() || newChat();
+  if (!c.messages.length) c.title = text.slice(0, 40);
+  c.messages.push({role: "user", text});
+  $("#input").value = ""; busy = true; $("#send").disabled = true; render();
+  const provider = S.provider;
+  try { c.messages.push({role: "assistant", text: await ask(provider, c), provider}); }
+  catch(e){ c.messages.push({role: "assistant", text: "Hata: " + e.message, provider, err: true}); }
+  busy = false; $("#send").disabled = false; save(); render();
+  speakIfWake();
+}
+function speakIfWake(){
+  if (!S.wake || !("speechSynthesis" in window)) return;
+  const m = cur()?.messages.at(-1); if (!m || m.err) return;
+  const u = new SpeechSynthesisUtterance(m.text); u.lang = "tr-TR"; speechSynthesis.speak(u);
+}
+
+/* Ses: tek seferlik dikte + "Hey Basic" uyandırma */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dictating = null, waker = null;
+function dictate(onDone){
+  if (!SR) return alert("Bu tarayıcı sesle yazmayı desteklemiyor.");
+  if (dictating){ dictating.stop(); return; }
+  stopWaker();
+  const r = new SR(); r.lang = "tr-TR"; r.interimResults = true; dictating = r; $("#mic").classList.add("rec");
+  let final = "";
+  r.onresult = e => { final = [...e.results].map(x => x[0].transcript).join(""); $("#input").value = final; };
+  r.onend = () => { dictating = null; $("#mic").classList.remove("rec"); onDone?.(final); startWaker(); };
+  r.onerror = () => {};
+  r.start();
+}
+function startWaker(){
+  if (!SR || !S.wake || waker || dictating) return;
+  const r = new SR(); r.lang = "tr-TR"; r.continuous = true; waker = r;
+  r.onresult = e => {
+    const t = [...e.results].slice(e.resultIndex).map(x => x[0].transcript).join(" ").toLowerCase();
+    if (/hey\s*(basic|beyzik|bazik|beysik)|hey\s*basik/.test(t)){ stopWaker(); dictate(txt => txt && send(txt)); }
+  };
+  r.onend = () => { if (waker === r){ waker = null; setTimeout(startWaker, 400); } };
+  r.onerror = () => {};
+  try { r.start(); } catch(e){ waker = null; }
+}
+function stopWaker(){ if (waker){ const w = waker; waker = null; w.stop(); } }
+
+/* Menü ve pencereler */
+const openMenu = () => { $("#drawer").classList.add("open"); $("#scrim").classList.add("open"); };
+const closeMenu = () => { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); };
+$("#menuBtn").onclick = openMenu; $("#scrim").onclick = closeMenu; $("#closeMenu").onclick = closeMenu;
+$("#newChat").onclick = () => { newChat(); closeMenu(); };
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+$("#provBtn").onclick = () => {
+  const box = $("#provOpts"); box.textContent = "";
+  for (const [id, p] of Object.entries(PROVIDERS)){
+    const b = document.createElement("button"); b.className = "opt" + (id === S.provider ? " sel" : "");
+    b.textContent = p.name; const s = document.createElement("small"); s.textContent = S.keys[id] ? "Anahtar kayıtlı" : "Anahtar yok"; b.append(s);
+    b.onclick = () => { S.provider = id; save(); render(); $("#provDlg").close(); };
+    box.append(b);
+  }
+  $("#provDlg").showModal();
+};
+$("#appsBtn").onclick = () => {
+  const box = $("#appOpts"); box.textContent = "";
+  APPS.forEach(a => {
+    const b = document.createElement("button"); b.className = "opt"; b.textContent = a.name;
+    const s = document.createElement("small"); s.textContent = a.desc; b.append(s);
+    b.onclick = () => { newChat(a.system).title = a.name; save(); render(); $("#appsDlg").close(); $("#input").focus(); };
+    box.append(b);
+  });
+  $("#appsDlg").showModal();
+};
+$("#setBtn").onclick = () => {
+  $("#kGemini").value = S.keys.gemini || ""; $("#kGroq").value = S.keys.groq || "";
+  $("#mGemini").value = S.models.gemini || PROVIDERS.gemini.model; $("#mGroq").value = S.models.groq || PROVIDERS.groq.model;
+  $("#setDlg").showModal();
+};
+$("#saveSet").onclick = () => {
+  S.keys = {gemini: $("#kGemini").value.trim(), groq: $("#kGroq").value.trim()};
+  S.models = {gemini: $("#mGemini").value.trim(), groq: $("#mGroq").value.trim()};
+  save(); $("#setDlg").close();
+};
+$("#clearAll").onclick = () => { if (confirm("Tüm sohbetler silinsin mi?")){ S.chats = []; S.current = null; save(); render(); $("#setDlg").close(); } };
+
+$("#wake").onclick = () => {
+  if (!SR) return alert("Bu tarayıcı sesli uyandırmayı desteklemiyor.");
+  S.wake = !S.wake; save(); render(); S.wake ? startWaker() : stopWaker();
+};
+$("#mic").onclick = () => dictate(txt => txt && send(txt));
+$("#send").onclick = () => send();
+$("#input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
+
+render(); if (S.wake) startWaker();
+</script>
+</body>
+</html>
